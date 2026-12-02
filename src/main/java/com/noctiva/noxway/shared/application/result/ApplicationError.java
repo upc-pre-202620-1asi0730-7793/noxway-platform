@@ -62,6 +62,17 @@ public sealed interface ApplicationError {
     }
   }
 
+  record UnauthorizedError(String messageKey, Object[] args, String defaultMessage)
+      implements ApplicationError {
+    public UnauthorizedError(String defaultMessage) {
+      this("error.unauthorized.detail", new Object[] {defaultMessage}, defaultMessage);
+    }
+
+    public UnauthorizedError(String messageKey, String defaultMessage, Object... args) {
+      this(messageKey, args, defaultMessage);
+    }
+  }
+
   record NotImplementedError(String messageKey, Object[] args, String defaultMessage)
       implements ApplicationError {
     public NotImplementedError(String messageKey, String defaultMessage) {
