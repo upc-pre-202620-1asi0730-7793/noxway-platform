@@ -24,6 +24,11 @@ public class AccountProfileRepositoryImpl implements AccountProfileRepository {
   }
 
   @Override
+  public Optional<AccountProfile> findByIdForUpdate(UUID id) {
+    return repository.findByIdForUpdate(id).map(AccountPersistenceAssembler::toDomain);
+  }
+
+  @Override
   public Optional<AccountProfile> findById(UUID id) {
     return repository.findById(id).map(AccountPersistenceAssembler::toDomain);
   }

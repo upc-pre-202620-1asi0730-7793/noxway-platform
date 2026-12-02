@@ -77,6 +77,14 @@ En **macOS / Linux / Git Bash**:
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
+### Compra simulada de planes
+
+El perfil `local` habilita `app.payments.simulation-enabled=true`. Con el frontend actualizado, selecciona un plan de pago, elige Yape, Plin o tarjeta de prueba y confirma el resumen. La suscripción queda activa durante 30 días y el historial identifica el pago como simulado. No se realizan cobros ni se solicitan datos bancarios; tampoco se generan recompensas por pagos reales a partir de esta simulación.
+
+`GET /api/v1/subscriptions/simulated-checkout` informa si la simulación está disponible. `POST` en la misma ruta recibe `planId`, `method` (`YAPE`, `PLIN`, `CARD`) y un `requestId` UUID. Reutilizar el mismo identificador y los mismos datos devuelve el comprobante existente sin crear otra compra. El importe se obtiene del catálogo y el propietario de la sesión autenticada. La compra y su pago se guardan juntos en una transacción.
+
+La simulación está deshabilitada por defecto fuera del perfil `local`; una llamada directa también se rechaza cuando está deshabilitada. Los pagos offline existentes conservan su flujo de validación.
+
 ### 2) Enlaces Locales Disponibles (`http://localhost:8080`)
 
 - **Swagger UI (Documentación interactiva):** `http://localhost:8080/swagger-ui.html`
@@ -109,7 +117,7 @@ En **macOS / Linux / Git Bash**:
 .\mvnw.cmd -B test
 ```
 
-Ejecuta **22 pruebas automatizadas** (`AggregateLifecycleTest`, `DomainRulesTest`, `GlobalExceptionHandlerTest`, `RepositoryAdaptersTest` y `NoxwayPlatformIntegrationTest`) validando reglas de dominio, bloqueo optimista, internacionalización RFC 9457 (`es`/`en`) y flujos completos sobre Spring Boot + Flyway + H2.
+Ejecuta **27 pruebas automatizadas** (`AggregateLifecycleTest`, `DomainRulesTest`, `GlobalExceptionHandlerTest`, `RepositoryAdaptersTest`, `NoxwayPlatformIntegrationTest` y `SimulatedCheckoutIntegrationTest`) validando reglas de dominio, bloqueo optimista, internacionalización RFC 9457 (`es`/`en`) y flujos completos sobre Spring Boot + Flyway + H2.
 
 ---
 
