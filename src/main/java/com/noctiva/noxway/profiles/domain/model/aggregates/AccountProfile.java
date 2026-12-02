@@ -159,6 +159,11 @@ public class AccountProfile extends AbstractDomainAggregateRoot<AccountProfile> 
     registerEvent(new ProfileUpdatedEvent(this.id, this.fullName, Instant.now()));
   }
 
+  public void updatePasswordHash(String newPasswordHash) {
+    require(newPasswordHash != null && !newPasswordHash.isBlank(), "Password hash is required");
+    this.passwordHash = newPasswordHash;
+  }
+
   private static String validateTimeZone(String value) {
     String tz = (value == null || value.isBlank()) ? "America/Lima" : value.trim();
     try {
