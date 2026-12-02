@@ -34,7 +34,8 @@ public final class CommutingRestAssembler {
 
   public static ReportSafetyIncidentCommand toCommand(
       UUID commuteId, UUID actorId, ReportSafetyIncidentResource r) {
-    return new ReportSafetyIncidentCommand(commuteId, actorId, r.type(), r.description());
+    return new ReportSafetyIncidentCommand(
+        commuteId, actorId, r.type(), r.severity(), r.description(), r.latitude(), r.longitude());
   }
 
   public static CommuteResource toResource(Commute c) {
@@ -82,7 +83,13 @@ public final class CommutingRestAssembler {
         i.getCommuteId(),
         i.getWorkerId(),
         i.getType(),
+        i.getSeverity(),
         i.getDescription(),
+        i.getLatitude(),
+        i.getLongitude(),
+        i.isPoliceDispatched(),
+        i.getNotifiedPoliceStation(),
+        i.getPoliceDistanceKm(),
         i.getStatus(),
         i.getReportedAt(),
         i.getCreatedAt());
@@ -107,8 +114,23 @@ public final class CommutingRestAssembler {
         a.getCreatedAt());
   }
 
-  public static List<AlertResource> toAlertDeliveryResources(List<Alert> list) {
-    return list.stream().map(CommutingRestAssembler::toResource).toList();
+  public static List<AlertResource> toAlertDeliveryResources(List<AlertView> list) {
+    return list.stream()
+        .map(
+            v ->
+                new AlertResource(
+                    v.id(),
+                    v.commuteId(),
+                    v.incidentId(),
+                    v.workerId(),
+                    v.workerName(),
+                    v.contactId(),
+                    v.channel(),
+                    v.status(),
+                    v.message(),
+                    v.deliveredAt(),
+                    v.createdAt()))
+        .toList();
   }
 
   public static PagedResource<AlertResource> toPagedAlerts(PagedResource<AlertView> page) {

@@ -8,7 +8,13 @@ public record SafetyIncidentResource(
     UUID commuteId,
     UUID workerId,
     String type,
+    String severity,
     String description,
+    Double latitude,
+    Double longitude,
+    boolean policeDispatched,
+    String notifiedPoliceStation,
+    Double policeDistanceKm,
     String status,
     Instant reportedAt,
     Instant createdAt) {}

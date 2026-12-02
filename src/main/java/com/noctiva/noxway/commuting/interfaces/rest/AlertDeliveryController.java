@@ -3,7 +3,6 @@ package com.noctiva.noxway.commuting.interfaces.rest;
 import com.noctiva.noxway.commuting.application.AlertDispatchService;
 import com.noctiva.noxway.commuting.interfaces.rest.transform.CommutingRestAssembler;
 import com.noctiva.noxway.iam.interfaces.acl.IamContextFacade;
-import com.noctiva.noxway.shared.application.result.ApplicationError;
 import com.noctiva.noxway.shared.interfaces.rest.transform.ResponseEntityAssembler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,15 +32,14 @@ public class AlertDeliveryController {
   }
 
   @GetMapping
-  @Operation(summary = "List external alert delivery records")
+  @Operation(summary = "List external alert delivery records visible to current actor")
   public ResponseEntity<?> queue(HttpServletRequest request, Locale locale) {
     var actor = iamFacade.resolveCurrentActor();
-    if (iamFacade.isSecurityEnabled() && !actor.isStaff()) {
-      return responseAssembler.toErrorResponse(
-          new ApplicationError.ForbiddenError("Moderator role required"), request, locale);
-    }
     return responseAssembler.toOk(
-        dispatchService.queue(), CommutingRestAssembler::toAlertDeliveryResources, request, locale);
+        dispatchService.queue(actor.id(), actor.isStaff()),
+        CommutingRestAssembler::toAlertDeliveryResources,
+        request,
+        locale);
   }
 
   @PostMapping("/{id}/retry")
@@ -49,12 +47,11 @@ public class AlertDeliveryController {
   public ResponseEntity<?> retry(
       @PathVariable UUID id, HttpServletRequest request, Locale locale) {
     var actor = iamFacade.resolveCurrentActor();
-    if (iamFacade.isSecurityEnabled() && !actor.isStaff()) {
-      return responseAssembler.toErrorResponse(
-          new ApplicationError.ForbiddenError("Moderator role required"), request, locale);
-    }
     return responseAssembler.toOk(
-        dispatchService.retry(id), CommutingRestAssembler::toResource, request, locale);
+        dispatchService.retry(id, actor.id(), actor.isStaff()),
+        CommutingRestAssembler::toResource,
+        request,
+        locale);
   }
 
   @PostMapping("/dispatch")
