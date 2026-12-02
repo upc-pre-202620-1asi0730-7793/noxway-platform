@@ -20,8 +20,26 @@ public class SafetyIncidentPersistenceEntity extends AuditableUuidPersistenceEnt
   @Column(name = "type", nullable = false)
   private String type;
 
+  @Column(name = "severity", nullable = false)
+  private String severity;
+
   @Column(name = "description", nullable = false)
   private String description;
+
+  @Column(name = "latitude")
+  private Double latitude;
+
+  @Column(name = "longitude")
+  private Double longitude;
+
+  @Column(name = "police_dispatched", nullable = false)
+  private boolean policeDispatched;
+
+  @Column(name = "notified_police_station")
+  private String notifiedPoliceStation;
+
+  @Column(name = "police_distance_km")
+  private Double policeDistanceKm;
 
   @Column(name = "status", nullable = false)
   private String status;
@@ -55,12 +73,60 @@ public class SafetyIncidentPersistenceEntity extends AuditableUuidPersistenceEnt
     this.type = type;
   }
 
+  public String getSeverity() {
+    return severity;
+  }
+
+  public void setSeverity(String severity) {
+    this.severity = severity;
+  }
+
   public String getDescription() {
     return description;
   }
 
   public void setDescription(String description) {
     this.description = description;
+  }
+
+  public Double getLatitude() {
+    return latitude;
+  }
+
+  public void setLatitude(Double latitude) {
+    this.latitude = latitude;
+  }
+
+  public Double getLongitude() {
+    return longitude;
+  }
+
+  public void setLongitude(Double longitude) {
+    this.longitude = longitude;
+  }
+
+  public boolean isPoliceDispatched() {
+    return policeDispatched;
+  }
+
+  public void setPoliceDispatched(boolean policeDispatched) {
+    this.policeDispatched = policeDispatched;
+  }
+
+  public String getNotifiedPoliceStation() {
+    return notifiedPoliceStation;
+  }
+
+  public void setNotifiedPoliceStation(String notifiedPoliceStation) {
+    this.notifiedPoliceStation = notifiedPoliceStation;
+  }
+
+  public Double getPoliceDistanceKm() {
+    return policeDistanceKm;
+  }
+
+  public void setPoliceDistanceKm(Double policeDistanceKm) {
+    this.policeDistanceKm = policeDistanceKm;
   }
 
   public String getStatus() {

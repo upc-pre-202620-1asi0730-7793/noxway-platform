@@ -7,8 +7,9 @@ spring:
 
 app:
   security:
-    enabled: false
+    enabled: true
 
 noxway:
   bootstrap-admin-email: admin@noxway.test
-  bootstrap-admin-password: LocalAdminPassword!2026
+  bootstrap-admin-password: NoxwayAdmin!2026
+  bootstrap-demo-password: NoxwayPreview!2026

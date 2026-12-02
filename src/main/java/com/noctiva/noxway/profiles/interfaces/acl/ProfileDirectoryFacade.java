@@ -1,5 +1,7 @@
 package com.noctiva.noxway.profiles.interfaces.acl;
 
+import com.noctiva.noxway.shared.application.result.ApplicationError;
+import com.noctiva.noxway.shared.application.result.Result;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +15,21 @@ public interface ProfileDirectoryFacade {
   Optional<AccountSummary> findById(UUID accountId);
 
   Optional<AccountSummary> findByEmail(String email);
+
+  Optional<AccountCredentials> findCredentialsByEmail(String email);
+
+  Result<AccountSummary, ApplicationError> registerAccount(
+      String email,
+      String passwordHash,
+      String fullName,
+      String phone,
+      String role,
+      String shiftType,
+      String shiftStart,
+      String shiftEnd,
+      String timeZone);
+
+  boolean updatePasswordHash(UUID accountId, String newPasswordHash);
 
   boolean existsActiveWorker(UUID accountId);
 
@@ -34,6 +51,14 @@ public interface ProfileDirectoryFacade {
       String shiftStart,
       String shiftEnd,
       String timeZone,
+      boolean active) {}
+
+  record AccountCredentials(
+      UUID id,
+      String email,
+      String fullName,
+      String role,
+      String passwordHash,
       boolean active) {}
 
   record NotificationChannelView(

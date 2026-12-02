@@ -55,10 +55,55 @@ public class CommuteEventHandler {
   @EventListener
   public void on(SafetyIncidentTriggeredEvent event) {
     String workerName = workerName(event.workerId());
-    String message =
-        "[" + event.type() + "] " + workerName + ": " + event.description();
+    String severity = event.severity() == null ? "MEDIUM" : event.severity();
+    String prefix =
+        switch (severity) {
+          case "LOW" -> "[GRADO 1 - PREVENTIVO · " + event.type() + "]";
+          case "CRITICAL" ->
+              "[GRADO 3 - CRÍTICO · "
+                  + event.type()
+                  + " | POLICÍA ALERTADA: "
+                  + event.notifiedPoliceStation()
+                  + " ("
+                  + event.policeDistanceKm()
+                  + " km · 105)]";
+          default -> "[GRADO 2 - URGENTE · " + event.type() + "]";
+        };
+    String message = prefix + " " + workerName + ": " + event.description();
     dispatchToContacts(
         event.commuteId(), event.incidentId(), event.workerId(), message, event.occurredAt());
+
+    if (event.policeDispatched()) {
+      UUID policeTargetId =
+          event.policeServicePointId() != null
+              ? event.policeServicePointId()
+              : UUID.fromString("00000000-0000-0000-0000-000000000105");
+      String coordsText =
+          (event.latitude() != null && event.longitude() != null)
+              ? String.format(
+                  java.util.Locale.ROOT, "%.5f, %.5f", event.latitude(), event.longitude())
+              : "ubicación no reportada";
+      String policeMessage =
+          "DESPACHO POLICIAL PNP 105 -> "
+              + event.notifiedPoliceStation()
+              + " ("
+              + event.policeDistanceKm()
+              + " km): Emergencia CRÍTICA de "
+              + workerName
+              + " en GPS ("
+              + coordsText
+              + ") — "
+              + event.description();
+      alertRepository.save(
+          Alert.create(
+              event.commuteId(),
+              event.incidentId(),
+              policeTargetId,
+              "POLICE_DISPATCH",
+              "DELIVERED",
+              policeMessage,
+              event.occurredAt()));
+    }
   }
 
   public void notifyOverdue(UUID commuteId, UUID workerId, String destination, Instant now) {

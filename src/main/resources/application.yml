@@ -51,8 +51,13 @@ server:
 
 app:
   security:
-    # IAM is structured in com.noctiva.noxway.iam and intentionally deferred while security is disabled.
-    enabled: ${APP_SECURITY_ENABLED:false}
+    enabled: ${APP_SECURITY_ENABLED:true}
+
+authorization:
+  jwt:
+    secret: ${JWT_SECRET:noxway-platform-jwt-hmac-sha256-secret-key-2026-secure-default}
+    expiration:
+      days: ${JWT_EXPIRATION_DAYS:7}
 
 springdoc:
   swagger-ui:
@@ -68,6 +73,7 @@ noxway:
   delivery-webhook-url: ${DELIVERY_WEBHOOK_URL:}
   delivery-webhook-secret: ${DELIVERY_WEBHOOK_SECRET:}
   auth-requests-per-minute: ${AUTH_RATE_LIMIT:30}
-  bootstrap-admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
-  bootstrap-admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  bootstrap-admin-email: ${BOOTSTRAP_ADMIN_EMAIL:admin@noxway.test}
+  bootstrap-admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:NoxwayAdmin!2026}
+  bootstrap-demo-password: ${BOOTSTRAP_DEMO_PASSWORD:NoxwayPreview!2026}
   default-worker-id: ${NOXWAY_DEFAULT_WORKER_ID:00000000-0000-0000-0000-000000000101}

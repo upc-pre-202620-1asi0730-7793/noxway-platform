@@ -79,6 +79,9 @@ class GlobalExceptionHandlerTest {
         HttpStatus.FORBIDDEN,
         assembler.statusFor(new ApplicationError.ForbiddenError("Denied")));
     assertEquals(
+        HttpStatus.UNAUTHORIZED,
+        assembler.statusFor(new ApplicationError.UnauthorizedError("Invalid credentials")));
+    assertEquals(
         HttpStatus.NOT_IMPLEMENTED,
         assembler.statusFor(new ApplicationError.NotImplementedError("iam.not_implemented", "Pending")));
     assertEquals(

@@ -17,7 +17,7 @@ public class IamQueryServiceImpl implements IamQueryService {
 
   private final boolean securityEnabled;
 
-  public IamQueryServiceImpl(@Value("${app.security.enabled:false}") boolean securityEnabled) {
+  public IamQueryServiceImpl(@Value("${app.security.enabled:true}") boolean securityEnabled) {
     this.securityEnabled = securityEnabled;
   }
 

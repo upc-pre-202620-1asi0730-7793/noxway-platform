@@ -26,16 +26,11 @@ import com.noctiva.noxway.subscriptions.domain.repositories.CollectiveBenefitRep
 import com.noctiva.noxway.subscriptions.domain.repositories.PlanRepository;
 import com.noctiva.noxway.subscriptions.domain.repositories.SubscriptionMemberRepository;
 import com.noctiva.noxway.subscriptions.domain.repositories.SubscriptionRepository;
-import com.noctiva.noxway.wellness.domain.model.aggregates.RestSession;
-import com.noctiva.noxway.wellness.domain.model.aggregates.SleepGoal;
-import com.noctiva.noxway.wellness.domain.repositories.RestSessionRepository;
-import com.noctiva.noxway.wellness.domain.repositories.SleepGoalRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -73,13 +68,12 @@ public class BootstrapData implements ApplicationRunner {
   private final RiskZoneRepository riskZones;
   private final CommunityPostRepository posts;
   private final ModerationQueue moderationQueue;
-  private final SleepGoalRepository sleepGoals;
-  private final RestSessionRepository restSessions;
   private final CommuteRepository commutes;
   private final HashingService hashingService;
   private final Clock clock;
   private final String adminEmail;
   private final String adminPassword;
+  private final String demoPassword;
 
   public BootstrapData(
       PlanRepository plans,
@@ -94,13 +88,12 @@ public class BootstrapData implements ApplicationRunner {
       RiskZoneRepository riskZones,
       CommunityPostRepository posts,
       ModerationQueue moderationQueue,
-      SleepGoalRepository sleepGoals,
-      RestSessionRepository restSessions,
       CommuteRepository commutes,
       HashingService hashingService,
       Clock clock,
       @Value("${noxway.bootstrap-admin-email:admin@noxway.test}") String adminEmail,
-      @Value("${noxway.bootstrap-admin-password:TestingAdmin!2026}") String adminPassword) {
+      @Value("${noxway.bootstrap-admin-password:NoxwayAdmin!2026}") String adminPassword,
+      @Value("${noxway.bootstrap-demo-password:NoxwayPreview!2026}") String demoPassword) {
     this.plans = plans;
     this.accounts = accounts;
     this.trustLinks = trustLinks;
@@ -113,13 +106,12 @@ public class BootstrapData implements ApplicationRunner {
     this.riskZones = riskZones;
     this.posts = posts;
     this.moderationQueue = moderationQueue;
-    this.sleepGoals = sleepGoals;
-    this.restSessions = restSessions;
     this.commutes = commutes;
     this.hashingService = hashingService;
     this.clock = clock;
     this.adminEmail = adminEmail;
     this.adminPassword = adminPassword;
+    this.demoPassword = demoPassword;
   }
 
   @Override
@@ -129,7 +121,6 @@ public class BootstrapData implements ApplicationRunner {
     seedAccountsAndTrustNetwork();
     seedBenefitsAndSampleSubscriptions();
     seedCommunityData();
-    seedWellnessHistory();
     seedCommuteHistory();
   }
 
@@ -146,6 +137,10 @@ public class BootstrapData implements ApplicationRunner {
   }
 
   private void seedAccountsAndTrustNetwork() {
+    String encodedDemo =
+        (demoPassword != null && !demoPassword.isBlank())
+            ? hashingService.encode(demoPassword)
+            : null;
     seedAccount(
         WORKER_PRIMARY_ID,
         "jorge.huaman@noxway.pe",
@@ -156,7 +151,7 @@ public class BootstrapData implements ApplicationRunner {
         "22:00",
         "06:00",
         "America/Lima",
-        null);
+        encodedDemo);
     seedAccount(
         WORKER_SECONDARY_ID,
         "carlos.mendoza@noxway.pe",
@@ -167,7 +162,7 @@ public class BootstrapData implements ApplicationRunner {
         "20:00",
         "04:00",
         "America/Lima",
-        null);
+        encodedDemo);
     seedAccount(
         CONTACT_PRIMARY_ID,
         "rosa.paredes@noxway.pe",
@@ -178,7 +173,7 @@ public class BootstrapData implements ApplicationRunner {
         null,
         null,
         "America/Lima",
-        null);
+        encodedDemo);
     seedAccount(
         CONTACT_SECONDARY_ID,
         "miguel.quispe@noxway.pe",
@@ -189,7 +184,7 @@ public class BootstrapData implements ApplicationRunner {
         null,
         null,
         "America/Lima",
-        null);
+        encodedDemo);
 
     if (adminEmail != null && !adminEmail.isBlank()) {
       if (adminPassword != null
@@ -204,11 +199,11 @@ public class BootstrapData implements ApplicationRunner {
       if (existingAdmin.isPresent() && !"ADMIN".equals(existingAdmin.get().getRole())) {
         throw new IllegalStateException("Bootstrap email already belongs to a non-admin account");
       }
+      String encoded =
+          (adminPassword != null && !adminPassword.isBlank())
+              ? hashingService.encode(adminPassword)
+              : null;
       if (existingAdmin.isEmpty()) {
-        String encoded =
-            (adminPassword != null && !adminPassword.isBlank())
-                ? hashingService.encode(adminPassword)
-                : null;
         seedAccount(
             ADMIN_ID,
             normalizedAdmin,
@@ -220,6 +215,11 @@ public class BootstrapData implements ApplicationRunner {
             null,
             "America/Lima",
             encoded);
+      } else if (encoded != null
+          && existingAdmin.get().getPasswordHash().startsWith("{noop}")) {
+        var admin = existingAdmin.get();
+        admin.updatePasswordHash(encoded);
+        accounts.save(admin);
       }
     }
 
@@ -252,7 +252,18 @@ public class BootstrapData implements ApplicationRunner {
       String shiftEnd,
       String timeZone,
       String passwordHash) {
-    if (accounts.findById(id).isEmpty() && !accounts.existsByEmail(email)) {
+    var existingById = accounts.findById(id);
+    if (existingById.isPresent()) {
+      var existing = existingById.get();
+      if (passwordHash != null
+          && !passwordHash.isBlank()
+          && existing.getPasswordHash().startsWith("{noop}")) {
+        existing.updatePasswordHash(passwordHash);
+        accounts.save(existing);
+      }
+      return;
+    }
+    if (!accounts.existsByEmail(email)) {
       accounts.save(
           AccountProfile.create(
               id,
@@ -361,6 +372,13 @@ public class BootstrapData implements ApplicationRunner {
           WORKER_SECONDARY_ID, "SERVICE", pending.getId(), "Nueva estación de servicio nocturna");
     }
 
+    seedPoliceStationIfMissing("Comisaría PNP Miraflores", -12.1190, -77.0294);
+    seedPoliceStationIfMissing("Comisaría PNP Alfonso Ugarte", -12.0519, -77.0422);
+    seedPoliceStationIfMissing("Comisaría PNP Jesús María", -12.0754, -77.0483);
+    seedPoliceStationIfMissing("Comisaría PNP Lince", -12.0837, -77.0332);
+    seedPoliceStationIfMissing("Comisaría PNP San Miguel", -12.0778, -77.0872);
+    seedPoliceStationIfMissing("Comisaría PNP Sol de Oro", -11.9912, -77.0628);
+
     if (riskZones.findAll().isEmpty()) {
       riskZones.save(
           RiskZone.create(
@@ -445,26 +463,12 @@ public class BootstrapData implements ApplicationRunner {
     return saved;
   }
 
-  private void seedWellnessHistory() {
-    if (sleepGoals.findByWorkerId(WORKER_PRIMARY_ID).isEmpty()) {
-      sleepGoals.save(SleepGoal.create(WORKER_PRIMARY_ID, 450));
-    }
-    if (restSessions.findByWorkerId(WORKER_PRIMARY_ID).isEmpty()) {
-      Instant now = clock.instant();
-      for (int daysAgo = 5; daysAgo >= 1; daysAgo--) {
-        Instant start = now.minus(daysAgo, ChronoUnit.DAYS).minus(Duration.ofHours(9));
-        Instant end = start.plus(Duration.ofMinutes(420 + (daysAgo % 3) * 20L));
-        int quality = 3 + (daysAgo % 3);
-        restSessions.save(
-            RestSession.create(
-                WORKER_PRIMARY_ID,
-                start,
-                end,
-                quality,
-                daysAgo % 2 == 0
-                    ? "Descanso diurno con antifaz y habitación oscura."
-                    : "Recuperación continua posterior al turno."));
-      }
+  private void seedPoliceStationIfMissing(String name, double lat, double lon) {
+    boolean exists =
+        servicePoints.findAll().stream()
+            .anyMatch(sp -> name.equalsIgnoreCase(sp.getName()));
+    if (!exists) {
+      seedServicePoint(WORKER_SECONDARY_ID, name, "POLICE_STATION", lat, lon, "APPROVED", true);
     }
   }
 

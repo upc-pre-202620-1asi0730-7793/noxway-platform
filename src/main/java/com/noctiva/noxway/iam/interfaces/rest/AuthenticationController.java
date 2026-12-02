@@ -4,9 +4,15 @@ import com.noctiva.noxway.iam.application.commands.IamCommands.*;
 import com.noctiva.noxway.iam.application.commandservices.IamCommandService;
 import com.noctiva.noxway.iam.application.queries.IamQueries.GetSecurityStatusQuery;
 import com.noctiva.noxway.iam.application.queryservices.IamQueryService;
+import com.noctiva.noxway.iam.infrastructure.tokens.jwt.BearerTokenService;
+import com.noctiva.noxway.iam.interfaces.acl.IamContextFacade;
+import com.noctiva.noxway.iam.interfaces.rest.resources.ConfirmPasswordResetResource;
 import com.noctiva.noxway.iam.interfaces.rest.resources.SecurityStatusResource;
 import com.noctiva.noxway.iam.interfaces.rest.resources.SignInResource;
 import com.noctiva.noxway.iam.interfaces.rest.resources.SignUpResource;
+import com.noctiva.noxway.profiles.interfaces.acl.ProfileDirectoryFacade;
+import com.noctiva.noxway.shared.application.result.ApplicationError;
+import com.noctiva.noxway.shared.application.result.Result;
 import com.noctiva.noxway.shared.interfaces.rest.transform.ResponseEntityAssembler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,24 +24,33 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * Structured IAM authentication contract controller.
- * Currently deferred while {@code app.security.enabled=false}.
+ * IAM authentication REST controller managing JWT sign-in, sign-up, sign-out,
+ * active actor inspection, and password recovery.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
-@Tag(name = "Authentication (IAM Structured)", description = "Structured IAM contracts pending full implementation")
+@Tag(name = "Authentication (IAM)", description = "JWT authentication, registration, session management, and password recovery")
 public class AuthenticationController {
 
   private final IamCommandService commandService;
   private final IamQueryService queryService;
+  private final BearerTokenService bearerTokenService;
+  private final IamContextFacade iamFacade;
+  private final ProfileDirectoryFacade profileDirectory;
   private final ResponseEntityAssembler responseAssembler;
 
   public AuthenticationController(
       IamCommandService commandService,
       IamQueryService queryService,
+      BearerTokenService bearerTokenService,
+      IamContextFacade iamFacade,
+      ProfileDirectoryFacade profileDirectory,
       ResponseEntityAssembler responseAssembler) {
     this.commandService = commandService;
     this.queryService = queryService;
+    this.bearerTokenService = bearerTokenService;
+    this.iamFacade = iamFacade;
+    this.profileDirectory = profileDirectory;
     this.responseAssembler = responseAssembler;
   }
 
@@ -49,8 +64,24 @@ public class AuthenticationController {
         locale);
   }
 
+  @GetMapping("/me")
+  @Operation(summary = "Get current authenticated actor summary")
+  public ResponseEntity<?> me(HttpServletRequest request, Locale locale) {
+    var actor = iamFacade.resolveCurrentActor();
+    Result<ProfileDirectoryFacade.AccountSummary, ApplicationError> result =
+        profileDirectory
+            .findById(actor.id())
+            .<Result<ProfileDirectoryFacade.AccountSummary, ApplicationError>>map(Result::success)
+            .orElseGet(
+                () ->
+                    Result.failure(
+                        new ApplicationError.NotFoundError(
+                            "profiles.account.not_found", "Account profile was not found.")));
+    return responseAssembler.toOk(result, summary -> summary, request, locale);
+  }
+
   @PostMapping("/sign-in")
-  @Operation(summary = "Structured sign-in contract (pending IAM implementation)")
+  @Operation(summary = "Authenticate with email and password to receive a JWT access token")
   public ResponseEntity<?> signIn(
       @Valid @RequestBody SignInResource body, HttpServletRequest request, Locale locale) {
     return responseAssembler.toOk(
@@ -61,7 +92,7 @@ public class AuthenticationController {
   }
 
   @PostMapping("/sign-up")
-  @Operation(summary = "Structured sign-up contract (pending IAM implementation)")
+  @Operation(summary = "Register a new worker or trusted contact account and issue a JWT token")
   public ResponseEntity<?> signUp(
       @Valid @RequestBody SignUpResource body, HttpServletRequest request, Locale locale) {
     return responseAssembler.toCreated(
@@ -83,17 +114,33 @@ public class AuthenticationController {
   }
 
   @PostMapping("/sign-out")
-  @Operation(summary = "Structured sign-out contract (pending IAM implementation)")
+  @Operation(summary = "Revoke the active Bearer JWT session")
   public ResponseEntity<?> signOut(HttpServletRequest request, Locale locale) {
+    String token = bearerTokenService.getBearerTokenFrom(request);
     return responseAssembler.toNoContent(
-        commandService.handle(new SignOutCommand("")), request, locale);
+        commandService.handle(new SignOutCommand(token == null ? "" : token)), request, locale);
   }
 
   @PostMapping("/password-reset")
-  @Operation(summary = "Structured password-reset contract (pending IAM implementation)")
+  @Operation(summary = "Request a single-use password reset token")
   public ResponseEntity<?> passwordReset(
       @RequestParam String email, HttpServletRequest request, Locale locale) {
+    return responseAssembler.toOk(
+        commandService.handle(new RequestPasswordResetCommand(email)),
+        v -> v,
+        request,
+        locale);
+  }
+
+  @PostMapping("/password-reset/confirm")
+  @Operation(summary = "Confirm password reset with token and new password")
+  public ResponseEntity<?> confirmPasswordReset(
+      @Valid @RequestBody ConfirmPasswordResetResource body,
+      HttpServletRequest request,
+      Locale locale) {
     return responseAssembler.toNoContent(
-        commandService.handle(new RequestPasswordResetCommand(email)), request, locale);
+        commandService.handle(new ConfirmPasswordResetCommand(body.token(), body.newPassword())),
+        request,
+        locale);
   }
 }

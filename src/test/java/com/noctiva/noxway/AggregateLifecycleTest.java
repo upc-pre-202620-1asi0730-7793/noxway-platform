@@ -6,6 +6,7 @@ import com.noctiva.noxway.community.domain.model.aggregates.RiskZone;
 import com.noctiva.noxway.community.domain.model.aggregates.ServicePoint;
 import com.noctiva.noxway.commuting.domain.model.aggregates.Alert;
 import com.noctiva.noxway.commuting.domain.model.aggregates.Commute;
+import com.noctiva.noxway.commuting.domain.model.aggregates.SafetyIncident;
 import com.noctiva.noxway.commuting.domain.model.events.CommuteArrivedEvent;
 import com.noctiva.noxway.commuting.domain.model.events.CommuteDelayedEvent;
 import com.noctiva.noxway.commuting.domain.model.events.CommuteStartedEvent;
@@ -14,8 +15,6 @@ import com.noctiva.noxway.profiles.domain.model.aggregates.TrustLink;
 import com.noctiva.noxway.shared.domain.RuleViolation;
 import com.noctiva.noxway.subscriptions.domain.model.aggregates.PaymentTransaction;
 import com.noctiva.noxway.subscriptions.domain.model.aggregates.Subscription;
-import com.noctiva.noxway.wellness.domain.model.aggregates.RestSession;
-import com.noctiva.noxway.wellness.domain.model.aggregates.SleepGoal;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -161,16 +160,44 @@ class AggregateLifecycleTest {
   }
 
   @Test
-  void wellnessAggregatesEnforceMinAndMaxBounds() {
-    SleepGoal goal = SleepGoal.create(UUID.randomUUID(), 450);
-    goal.updateTarget(480);
-    assertEquals(480, goal.getTargetMinutes());
-    assertThrows(RuleViolation.class, () -> goal.updateTarget(180));
+  void safetyIncidentEnforcesThreeSeverityDegreesAndValidCoordinates() {
+    UUID commuteId = UUID.randomUUID();
+    UUID workerId = UUID.randomUUID();
+    Instant now = Instant.now();
 
-    Instant start = Instant.parse("2026-06-02T07:00:00Z");
-    RestSession session = RestSession.create(UUID.randomUUID(), start, start.plus(Duration.ofHours(7)), 4, "Good");
-    assertEquals(420, session.durationMinutes());
-    assertTrue(session.overlaps(start.plus(Duration.ofHours(1)), start.plus(Duration.ofHours(2))));
-    assertFalse(session.overlaps(start.plus(Duration.ofHours(7)), start.plus(Duration.ofHours(9))));
+    SafetyIncident low =
+        SafetyIncident.report(
+            commuteId, workerId, "DELAY", "LOW", "Tráfico lento", null, null, false, null, null, null, now);
+    assertEquals("LOW", low.getSeverity());
+    assertFalse(low.isPoliceDispatched());
+
+    SafetyIncident critical =
+        SafetyIncident.report(
+            commuteId,
+            workerId,
+            "SOS",
+            "CRITICAL",
+            "Emergencia crítica en ruta",
+            -12.1185,
+            -77.0290,
+            true,
+            "Comisaría PNP Miraflores",
+            0.07,
+            UUID.randomUUID(),
+            now);
+    assertEquals("CRITICAL", critical.getSeverity());
+    assertTrue(critical.isPoliceDispatched());
+    assertEquals("Comisaría PNP Miraflores", critical.getNotifiedPoliceStation());
+
+    assertThrows(
+        RuleViolation.class,
+        () ->
+            SafetyIncident.report(
+                commuteId, workerId, "SOS", "EXTREME", "Invalid", null, null, false, null, null, null, now));
+    assertThrows(
+        RuleViolation.class,
+        () ->
+            SafetyIncident.report(
+                commuteId, workerId, "SOS", "CRITICAL", "Only lat", -12.11, null, false, null, null, null, now));
   }
 }

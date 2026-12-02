@@ -19,7 +19,7 @@ import org.springframework.web.cors.CorsConfiguration;
  */
 @Configuration
 @EnableWebSecurity
-@ConditionalOnProperty(name = "app.security.enabled", havingValue = "false", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.security.enabled", havingValue = "false")
 public class NoSecurityConfiguration {
 
   @Bean

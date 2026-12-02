@@ -7,4 +7,7 @@ import jakarta.validation.constraints.Size;
 
 public record ReportSafetyIncidentResource(
     @Pattern(regexp = "SOS|DELAY|DEVIATION|OTHER") @NotNull String type,
-    @NotBlank @Size(max = 1000) String description) {}
+    @Pattern(regexp = "LOW|MEDIUM|CRITICAL") String severity,
+    @NotBlank @Size(max = 1000) String description,
+    Double latitude,
+    Double longitude) {}
