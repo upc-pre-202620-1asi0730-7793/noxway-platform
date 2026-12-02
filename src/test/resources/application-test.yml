@@ -7,9 +7,10 @@ spring:
 
 app:
   security:
-    enabled: false
+    enabled: true
 
 noxway:
   auth-requests-per-minute: 1000
   bootstrap-admin-email: admin@noxway.test
   bootstrap-admin-password: TestingAdmin!2026
+  bootstrap-demo-password: NoxwayPreview!2026
