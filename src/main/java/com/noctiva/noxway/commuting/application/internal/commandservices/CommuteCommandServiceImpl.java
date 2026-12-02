@@ -5,12 +5,15 @@ import com.noctiva.noxway.commuting.application.commandservices.CommuteCommandSe
 import com.noctiva.noxway.commuting.application.internal.eventhandlers.CommuteEventHandler;
 import com.noctiva.noxway.commuting.domain.model.aggregates.*;
 import com.noctiva.noxway.commuting.domain.repositories.*;
+import com.noctiva.noxway.community.interfaces.acl.EmergencyServicesDirectory;
 import com.noctiva.noxway.profiles.interfaces.acl.ProfileDirectoryFacade;
 import com.noctiva.noxway.shared.application.result.ApplicationError;
 import com.noctiva.noxway.shared.application.result.Result;
 import com.noctiva.noxway.shared.domain.RuleViolation;
+import com.noctiva.noxway.shared.domain.model.valueobjects.Coordinate;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,11 +21,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class CommuteCommandServiceImpl implements CommuteCommandService {
 
+  private static final double DEFAULT_EMERGENCY_LAT = -12.0464;
+  private static final double DEFAULT_EMERGENCY_LON = -77.0428;
+
   private final CommuteRepository commuteRepository;
   private final TelemetryPingRepository telemetryRepository;
   private final SafetyIncidentRepository incidentRepository;
   private final CommuteEventHandler eventHandler;
   private final ProfileDirectoryFacade profileDirectory;
+  private final EmergencyServicesDirectory emergencyDirectory;
   private final Clock clock;
 
   public CommuteCommandServiceImpl(
@@ -31,12 +38,14 @@ public class CommuteCommandServiceImpl implements CommuteCommandService {
       SafetyIncidentRepository incidentRepository,
       CommuteEventHandler eventHandler,
       ProfileDirectoryFacade profileDirectory,
+      EmergencyServicesDirectory emergencyDirectory,
       Clock clock) {
     this.commuteRepository = commuteRepository;
     this.telemetryRepository = telemetryRepository;
     this.incidentRepository = incidentRepository;
     this.eventHandler = eventHandler;
     this.profileDirectory = profileDirectory;
+    this.emergencyDirectory = emergencyDirectory;
     this.clock = clock;
   }
 
@@ -154,9 +163,55 @@ public class CommuteCommandServiceImpl implements CommuteCommandService {
               "commuting.already_arrived", "Cannot report incident on a completed commute"));
     }
     try {
+      Instant now = clock.instant();
+      String severity = SafetyIncident.normalizeSeverity(cmd.severity());
+      Double lat = cmd.latitude();
+      Double lon = cmd.longitude();
+      if (lat != null || lon != null) {
+        if (lat == null || lon == null) {
+          throw new RuleViolation("Both latitude and longitude are required");
+        }
+        new Coordinate(lat, lon);
+        telemetryRepository.save(TelemetryPing.create(commute.getId(), lat, lon, 0.0, now));
+      } else {
+        var latestPing =
+            telemetryRepository.findByCommuteId(commute.getId()).stream()
+                .max(Comparator.comparing(TelemetryPing::getRecordedAt));
+        if (latestPing.isPresent()) {
+          lat = latestPing.get().getLatitude();
+          lon = latestPing.get().getLongitude();
+        } else if ("CRITICAL".equals(severity)) {
+          lat = DEFAULT_EMERGENCY_LAT;
+          lon = DEFAULT_EMERGENCY_LON;
+        }
+      }
+
+      boolean policeDispatched = false;
+      String notifiedPoliceStation = null;
+      Double policeDistanceKm = null;
+      java.util.UUID policeServicePointId = null;
+      if ("CRITICAL".equals(severity)) {
+        var police = emergencyDirectory.findNearestPoliceStation(lat, lon);
+        policeDispatched = true;
+        notifiedPoliceStation = police.name();
+        policeDistanceKm = police.distanceKm();
+        policeServicePointId = police.servicePointId();
+      }
+
       var incident =
           SafetyIncident.report(
-              commute.getId(), commute.getWorkerId(), cmd.type(), cmd.description(), clock.instant());
+              commute.getId(),
+              commute.getWorkerId(),
+              cmd.type(),
+              severity,
+              cmd.description(),
+              lat,
+              lon,
+              policeDispatched,
+              notifiedPoliceStation,
+              policeDistanceKm,
+              policeServicePointId,
+              now);
       return Result.success(incidentRepository.save(incident));
     } catch (RuleViolation ex) {
       return Result.failure(new ApplicationError.BusinessRuleError(ex.getMessage()));
