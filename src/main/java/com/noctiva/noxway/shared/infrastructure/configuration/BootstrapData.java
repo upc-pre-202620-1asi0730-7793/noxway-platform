@@ -372,6 +372,13 @@ public class BootstrapData implements ApplicationRunner {
           WORKER_SECONDARY_ID, "SERVICE", pending.getId(), "Nueva estación de servicio nocturna");
     }
 
+    seedPoliceStationIfMissing("Comisaría PNP Miraflores", -12.1190, -77.0294);
+    seedPoliceStationIfMissing("Comisaría PNP Alfonso Ugarte", -12.0519, -77.0422);
+    seedPoliceStationIfMissing("Comisaría PNP Jesús María", -12.0754, -77.0483);
+    seedPoliceStationIfMissing("Comisaría PNP Lince", -12.0837, -77.0332);
+    seedPoliceStationIfMissing("Comisaría PNP San Miguel", -12.0778, -77.0872);
+    seedPoliceStationIfMissing("Comisaría PNP Sol de Oro", -11.9912, -77.0628);
+
     if (riskZones.findAll().isEmpty()) {
       riskZones.save(
           RiskZone.create(
@@ -454,6 +461,15 @@ public class BootstrapData implements ApplicationRunner {
       }
     }
     return saved;
+  }
+
+  private void seedPoliceStationIfMissing(String name, double lat, double lon) {
+    boolean exists =
+        servicePoints.findAll().stream()
+            .anyMatch(sp -> name.equalsIgnoreCase(sp.getName()));
+    if (!exists) {
+      seedServicePoint(WORKER_SECONDARY_ID, name, "POLICE_STATION", lat, lon, "APPROVED", true);
+    }
   }
 
   private void seedCommuteHistory() {
