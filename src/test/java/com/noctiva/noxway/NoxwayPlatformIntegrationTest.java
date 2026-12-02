@@ -4,11 +4,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.noctiva.noxway.iam.domain.model.aggregates.AuthSession;
+import com.noctiva.noxway.iam.domain.repositories.AuthSessionRepository;
+import com.noctiva.noxway.iam.infrastructure.tokens.jwt.BearerTokenService;
+import com.noctiva.noxway.profiles.interfaces.acl.ProfileDirectoryFacade;
 import com.noctiva.noxway.shared.infrastructure.configuration.BootstrapData;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -32,22 +37,53 @@ class NoxwayPlatformIntegrationTest {
   private static final String CONTACT_SECONDARY = BootstrapData.CONTACT_SECONDARY_ID.toString();
   private static final String ADMIN = BootstrapData.ADMIN_ID.toString();
 
+  private final Map<String, String> tokenCache = new ConcurrentHashMap<>();
+
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
+  @Autowired BearerTokenService tokenService;
+  @Autowired AuthSessionRepository authSessionRepository;
+  @Autowired ProfileDirectoryFacade profileDirectory;
+
+  private String tokenFor(String actorId) {
+    return tokenCache.computeIfAbsent(
+        actorId,
+        id -> {
+          UUID accountUuid = UUID.fromString(id);
+          String role =
+              profileDirectory
+                  .findById(accountUuid)
+                  .map(ProfileDirectoryFacade.AccountSummary::role)
+                  .orElse("WORKER");
+          String jwt = tokenService.generateToken(accountUuid, role);
+          authSessionRepository.save(
+              AuthSession.create(
+                  accountUuid,
+                  tokenService.hashToken(jwt),
+                  tokenService.extractExpiration(jwt)));
+          return jwt;
+        });
+  }
 
   private JsonNode call(String method, String path, String actorId, Object body, int expected)
       throws Exception {
-    return call(method, path, actorId, null, body, expected);
+    return callWithToken(
+        method, path, actorId != null ? tokenFor(actorId) : null, null, body, expected);
   }
 
-  private JsonNode call(
-      String method, String path, String actorId, String acceptLang, Object body, int expected)
+  private JsonNode callWithToken(
+      String method,
+      String path,
+      String bearerToken,
+      String acceptLang,
+      Object body,
+      int expected)
       throws Exception {
     var req =
         MockMvcRequestBuilders.request(HttpMethod.valueOf(method), path)
             .contentType(MediaType.APPLICATION_JSON);
-    if (actorId != null) {
-      req.header("X-Actor-Id", actorId);
+    if (bearerToken != null && !bearerToken.isBlank()) {
+      req.header("Authorization", "Bearer " + bearerToken);
     }
     if (acceptLang != null) {
       req.header("Accept-Language", acceptLang);
@@ -60,7 +96,7 @@ class NoxwayPlatformIntegrationTest {
     assertEquals(
         expected,
         result.getResponse().getStatus(),
-        method + " " + path + " (actor=" + actorId + "): " + text);
+        method + " " + path + ": " + text);
     return text.isBlank() ? json.createObjectNode() : json.readTree(text);
   }
 
@@ -70,6 +106,7 @@ class NoxwayPlatformIntegrationTest {
         role.equals("WORKER")
             ? Map.of(
                 "email", "w-" + suffix + "@noxway.test",
+                "password", "NoxwayTest!2026",
                 "fullName", "Worker " + suffix,
                 "phone", "+51988112233",
                 "role", "WORKER",
@@ -79,45 +116,103 @@ class NoxwayPlatformIntegrationTest {
                 "timeZone", "America/Lima")
             : Map.of(
                 "email", "c-" + suffix + "@noxway.test",
+                "password", "NoxwayTest!2026",
                 "fullName", "Contact " + suffix,
                 "phone", "+51988445566",
                 "role", "TRUSTED_CONTACT",
                 "timeZone", "America/Lima");
-    return call("POST", "/api/v1/accounts", null, body, 201).get("id").asText();
+    JsonNode res = callWithToken("POST", "/api/v1/auth/sign-up", null, null, body, 201);
+    String accountId = res.get("accountId").asText();
+    tokenCache.put(accountId, res.get("accessToken").asText());
+    return accountId;
   }
 
   @Test
-  void structuredIamDeferredStatusAndLocalizedProblemDetails() throws Exception {
-    JsonNode status = call("GET", "/api/v1/auth/status", null, null, 200);
-    assertFalse(status.get("securityEnabled").asBoolean());
-    assertEquals("STRUCTURED_PENDING_IMPLEMENTATION", status.get("mode").asText());
+  void iamSignUpSignInBearerEnforcementAndSignOutLifecycle() throws Exception {
+    JsonNode status = callWithToken("GET", "/api/v1/auth/status", null, null, null, 200);
+    assertTrue(status.get("securityEnabled").asBoolean());
+    assertEquals("ENFORCED", status.get("mode").asText());
 
-    JsonNode signInEn =
-        call(
-            "POST",
-            "/api/v1/auth/sign-in",
-            null,
-            "en",
-            Map.of("email", "jorge.huaman@noxway.pe", "password", "secret123456"),
-            501);
-    assertEquals("https://api.noxway.pe/problems/not-implemented", signInEn.get("type").asText());
-    assertEquals("Feature not implemented yet", signInEn.get("title").asText());
+    // Protected route rejects unauthenticated access with 401
+    callWithToken("GET", "/api/v1/accounts/me", null, "en", null, 401);
 
-    JsonNode signInEs =
-        call(
+    // Demo worker seeded with BCrypt password can sign in
+    JsonNode demoSignIn =
+        callWithToken(
             "POST",
             "/api/v1/auth/sign-in",
             null,
             "es",
-            Map.of("email", "jorge.huaman@noxway.pe", "password", "secret123456"),
-            501);
-    assertEquals("Funcionalidad a\u00fan no implementada", signInEs.get("title").asText());
-    assertTrue(signInEs.get("detail").asText().contains("app.security.enabled=false"));
+            Map.of("email", "jorge.huaman@noxway.pe", "password", "NoxwayPreview!2026"),
+            200);
+    assertEquals(WORKER_PRIMARY, demoSignIn.get("accountId").asText());
+    assertFalse(demoSignIn.get("accessToken").asText().isBlank());
+
+    // Wrong password returns localized 401 RFC 9457 ProblemDetail
+    JsonNode badSignIn =
+        callWithToken(
+            "POST",
+            "/api/v1/auth/sign-in",
+            null,
+            "es",
+            Map.of("email", "jorge.huaman@noxway.pe", "password", "WrongPassword123"),
+            401);
+    assertEquals("https://api.noxway.pe/problems/unauthorized", badSignIn.get("type").asText());
+
+    // Sign-up creates user, returns JWT, and duplicate email fails with 409
+    String email = "iam-" + UUID.randomUUID().toString().substring(0, 6) + "@noxway.pe";
+    var signUpPayload =
+        Map.of(
+            "email", email,
+            "password", "NoxwayPass!2026",
+            "fullName", "Elena Vargas",
+            "phone", "+51999777666",
+            "role", "WORKER",
+            "shiftType", "NIGHT",
+            "shiftStart", "22:00",
+            "shiftEnd", "06:00",
+            "timeZone", "America/Lima");
+    JsonNode signedUp =
+        callWithToken("POST", "/api/v1/auth/sign-up", null, null, signUpPayload, 201);
+    String token = signedUp.get("accessToken").asText();
+    assertFalse(token.isBlank());
+    callWithToken("POST", "/api/v1/auth/sign-up", null, null, signUpPayload, 409);
+
+    // JWT authenticates /api/v1/accounts/me and /api/v1/auth/me
+    JsonNode me = callWithToken("GET", "/api/v1/accounts/me", token, null, null, 200);
+    assertEquals(email, me.get("email").asText());
+    JsonNode authMe = callWithToken("GET", "/api/v1/auth/me", token, null, null, 200);
+    assertEquals("WORKER", authMe.get("role").asText());
+
+    // Sign-out revokes session so token is rejected afterwards
+    callWithToken("POST", "/api/v1/auth/sign-out", token, null, null, 204);
+    callWithToken("GET", "/api/v1/accounts/me", token, null, null, 401);
+
+    // Password reset flow updates credentials
+    JsonNode resetIssued =
+        callWithToken(
+            "POST", "/api/v1/auth/password-reset?email=" + email, null, null, null, 200);
+    String resetToken = resetIssued.get("resetToken").asText();
+    assertFalse(resetToken.isBlank());
+    callWithToken(
+        "POST",
+        "/api/v1/auth/password-reset/confirm",
+        null,
+        null,
+        Map.of("token", resetToken, "newPassword", "NewNoxwayPass!2026"),
+        204);
+    callWithToken(
+        "POST",
+        "/api/v1/auth/sign-in",
+        null,
+        null,
+        Map.of("email", email, "password", "NewNoxwayPass!2026"),
+        200);
   }
 
   @Test
   void profilesTrustLinksAndPlanContactAllowanceLifecycle() throws Exception {
-    JsonNode defaultMe = call("GET", "/api/v1/accounts/me", null, null, 200);
+    JsonNode defaultMe = call("GET", "/api/v1/accounts/me", WORKER_PRIMARY, null, 200);
     assertEquals(WORKER_PRIMARY, defaultMe.get("id").asText());
     assertEquals("jorge.huaman@noxway.pe", defaultMe.get("email").asText());
 
@@ -159,20 +254,22 @@ class NoxwayPlatformIntegrationTest {
     // Fresh worker + contact can invite -> reject -> re-invite -> accept -> revoke
     String workerId = createAccount("WORKER");
     String contactEmail = "tc-" + UUID.randomUUID().toString().substring(0, 6) + "@noxway.test";
-    String contactId =
-        call(
-                "POST",
-                "/api/v1/accounts",
-                null,
-                Map.of(
-                    "email", contactEmail,
-                    "fullName", "Nuevo Contacto",
-                    "phone", "+51988000111",
-                    "role", "TRUSTED_CONTACT",
-                    "timeZone", "America/Lima"),
-                201)
-            .get("id")
-            .asText();
+    JsonNode contactSignUp =
+        callWithToken(
+            "POST",
+            "/api/v1/auth/sign-up",
+            null,
+            null,
+            Map.of(
+                "email", contactEmail,
+                "password", "NoxwayTest!2026",
+                "fullName", "Nuevo Contacto",
+                "phone", "+51988000111",
+                "role", "TRUSTED_CONTACT",
+                "timeZone", "America/Lima"),
+            201);
+    String contactId = contactSignUp.get("accountId").asText();
+    tokenCache.put(contactId, contactSignUp.get("accessToken").asText());
 
     JsonNode invited =
         call("POST", "/api/v1/trust-links", workerId, Map.of("contactEmail", contactEmail), 201);
@@ -195,52 +292,8 @@ class NoxwayPlatformIntegrationTest {
   }
 
   @Test
-  void wellnessSessionsOverlapGoalAndBreakdownSummary() throws Exception {
-    String workerId = createAccount("WORKER");
-    Instant now = Instant.now().truncatedTo(ChronoUnit.MINUTES);
-    Instant start = now.minus(6, ChronoUnit.HOURS);
-
-    JsonNode logged =
-        call(
-            "POST",
-            "/api/v1/wellness/rest-sessions",
-            workerId,
-            Map.of(
-                "startTime", start.toString(),
-                "endTime", now.toString(),
-                "quality", 4,
-                "notes", "Descanso post turno"),
-            201);
-    String sessionId = logged.get("id").asText();
-    assertEquals(360, logged.get("durationMinutes").asInt());
-
-    // Overlapping session rejected
-    call(
-        "POST",
-        "/api/v1/wellness/rest-sessions",
-        workerId,
-        Map.of(
-            "startTime", start.plus(1, ChronoUnit.HOURS).toString(),
-            "endTime", now.minus(1, ChronoUnit.HOURS).toString(),
-            "quality", 3,
-            "notes", "Overlap"),
-        422);
-
-    // Other actor cannot delete someone else's session
-    call("DELETE", "/api/v1/wellness/rest-sessions/" + sessionId, WORKER_SECONDARY, null, 403);
-
-    call("PUT", "/api/v1/wellness/goal", workerId, Map.of("targetMinutes", 480), 200);
-    JsonNode summary = call("GET", "/api/v1/wellness/summary?timeZone=America/Lima", workerId, null, 200);
-    assertEquals(480, summary.get("targetDailyMinutes").asInt());
-    assertTrue(summary.get("totalMinutes").asLong() >= 360);
-    assertEquals(7, summary.get("dailyBreakdown").size());
-
-    call("DELETE", "/api/v1/wellness/rest-sessions/" + sessionId, workerId, null, 204);
-  }
-
-  @Test
   void subscriptionsOfflinePaymentsReferralsBenefitsAndFamilyCrew() throws Exception {
-    JsonNode plans = call("GET", "/api/v1/plans", null, null, 200);
+    JsonNode plans = call("GET", "/api/v1/plans", WORKER_PRIMARY, null, 200);
     String proPlanId = null;
     for (JsonNode p : plans) {
       if ("SENTINEL_PRO".equals(p.get("code").asText())) {
@@ -319,7 +372,7 @@ class NoxwayPlatformIntegrationTest {
   }
 
   @Test
-  void communityModerationAndCommutingCompanionLiveFlow() throws Exception {
+  void communityModerationAndCommutingCompanionLiveFlowWithThreeSeverityPoliceDispatch() throws Exception {
     // 1. Community submission -> Moderation -> Voting
     JsonNode submittedService =
         call(
@@ -467,7 +520,7 @@ class NoxwayPlatformIntegrationTest {
                         && !item.get("latitude").isNull()
                         && !item.get("longitude").isNull()));
 
-    // 2. Commute + telemetry + delay + SOS incident -> Companion live & alerts -> arrive -> rate route
+    // 2. Commute + telemetry + delay + 3-tier Emergency Pings -> Companion & Nearest Police Dispatch -> arrive -> rate route
     Instant start = Instant.now().minusSeconds(60);
     Instant eta = start.plus(35, ChronoUnit.MINUTES);
     JsonNode commute =
@@ -514,16 +567,48 @@ class NoxwayPlatformIntegrationTest {
         call("POST", "/api/v1/commutes/" + commuteId + "/delay", WORKER_PRIMARY, Map.of("minutes", 15), 200);
     assertEquals("DELAYED", delayed.get("status").asText());
 
-    JsonNode incident =
+    // Degree 1 (LOW): notifies trusted contact only, no police dispatch
+    JsonNode lowIncident =
         call(
             "POST",
             "/api/v1/commutes/" + commuteId + "/incidents",
             WORKER_PRIMARY,
-            Map.of("type", "SOS", "description", "Paradero sin luz"),
+            Map.of("type", "DELAY", "severity", "LOW", "description", "Tráfico preventivo"),
             201);
-    String incidentId = incident.get("id").asText();
+    assertEquals("LOW", lowIncident.get("severity").asText());
+    assertFalse(lowIncident.get("policeDispatched").asBoolean());
 
-    // Companion Rosa checks live feed & alerts
+    // Degree 2 (MEDIUM): urgent alert to trusted contact only, no police dispatch
+    JsonNode mediumIncident =
+        call(
+            "POST",
+            "/api/v1/commutes/" + commuteId + "/incidents",
+            WORKER_PRIMARY,
+            Map.of("type", "DEVIATION", "severity", "MEDIUM", "description", "Desvío por calle oscura"),
+            201);
+    assertEquals("MEDIUM", mediumIncident.get("severity").asText());
+    assertFalse(mediumIncident.get("policeDispatched").asBoolean());
+
+    // Degree 3 (CRITICAL): notifies trusted contact AND dispatches nearest police station
+    JsonNode criticalIncident =
+        call(
+            "POST",
+            "/api/v1/commutes/" + commuteId + "/incidents",
+            WORKER_PRIMARY,
+            Map.of(
+                "type", "SOS",
+                "severity", "CRITICAL",
+                "description", "Paradero sin luz - peligro inmediato",
+                "latitude", -12.1185,
+                "longitude", -77.0290),
+            201);
+    String incidentId = criticalIncident.get("id").asText();
+    assertEquals("CRITICAL", criticalIncident.get("severity").asText());
+    assertTrue(criticalIncident.get("policeDispatched").asBoolean());
+    assertEquals("Comisaría PNP Miraflores", criticalIncident.get("notifiedPoliceStation").asText());
+    assertTrue(criticalIncident.get("policeDistanceKm").asDouble() < 1.0);
+
+    // Companion Rosa checks live feed & alerts (including CRITICAL + police station notice)
     JsonNode live = call("GET", "/api/v1/companion/live", CONTACT_PRIMARY, null, 200);
     assertFalse(live.isEmpty());
     boolean sawJorgeLive = false;
@@ -532,19 +617,30 @@ class NoxwayPlatformIntegrationTest {
         sawJorgeLive = true;
         assertEquals(commuteId, entry.get("activeCommute").get("id").asText());
         assertNotNull(entry.get("latestPing"));
-        assertFalse(entry.get("openIncidents").isEmpty());
+        assertEquals(3, entry.get("openIncidents").size());
       }
     }
     assertTrue(sawJorgeLive);
 
     JsonNode alerts = call("GET", "/api/v1/companion/alerts", CONTACT_PRIMARY, null, 200).get("items");
-    assertTrue(alerts.size() >= 1);
+    assertTrue(alerts.size() >= 3);
     assertTrue(
         java.util.stream.StreamSupport.stream(alerts.spliterator(), false)
             .anyMatch(
                 a ->
                     "IN_APP".equals(a.get("channel").asText())
-                        && "DELIVERED".equals(a.get("status").asText())));
+                        && "DELIVERED".equals(a.get("status").asText())
+                        && a.get("message").asText().contains("Comisaría PNP Miraflores")));
+
+    // Delivery queue shows the automated POLICE_DISPATCH alert
+    JsonNode deliveries = call("GET", "/api/v1/alerts/deliveries", CONTACT_PRIMARY, null, 200);
+    assertTrue(
+        java.util.stream.StreamSupport.stream(deliveries.spliterator(), false)
+            .anyMatch(
+                d ->
+                    "POLICE_DISPATCH".equals(d.get("channel").asText())
+                        && "DELIVERED".equals(d.get("status").asText())
+                        && d.get("message").asText().contains("Comisaría PNP Miraflores")));
 
     // Run alert dispatcher
     call("POST", "/api/v1/alerts/deliveries/dispatch", CONTACT_PRIMARY, null, 200);
@@ -557,6 +653,8 @@ class NoxwayPlatformIntegrationTest {
         Map.of("commuteId", commuteId, "score", 5, "comments", "Too early"),
         422);
 
+    call("POST", "/api/v1/incidents/" + lowIncident.get("id").asText() + "/resolve", WORKER_PRIMARY, null, 200);
+    call("POST", "/api/v1/incidents/" + mediumIncident.get("id").asText() + "/resolve", WORKER_PRIMARY, null, 200);
     call("POST", "/api/v1/incidents/" + incidentId + "/resolve", WORKER_PRIMARY, null, 200);
     JsonNode arrived = call("POST", "/api/v1/commutes/" + commuteId + "/arrive", WORKER_PRIMARY, null, 200);
     assertEquals("ARRIVED", arrived.get("status").asText());

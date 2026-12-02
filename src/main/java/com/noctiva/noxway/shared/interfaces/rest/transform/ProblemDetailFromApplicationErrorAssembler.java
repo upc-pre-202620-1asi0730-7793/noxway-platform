@@ -48,6 +48,7 @@ public class ProblemDetailFromApplicationErrorAssembler {
       case ApplicationError.ConflictError ignored -> HttpStatus.CONFLICT;
       case ApplicationError.BusinessRuleError ignored -> HttpStatus.UNPROCESSABLE_ENTITY;
       case ApplicationError.ForbiddenError ignored -> HttpStatus.FORBIDDEN;
+      case ApplicationError.UnauthorizedError ignored -> HttpStatus.UNAUTHORIZED;
       case ApplicationError.NotImplementedError ignored -> HttpStatus.NOT_IMPLEMENTED;
       case ApplicationError.ServiceUnavailableError ignored -> HttpStatus.SERVICE_UNAVAILABLE;
     };
@@ -60,6 +61,7 @@ public class ProblemDetailFromApplicationErrorAssembler {
       case ApplicationError.ConflictError ignored -> "error.conflict.title";
       case ApplicationError.BusinessRuleError ignored -> "error.business_rule.title";
       case ApplicationError.ForbiddenError ignored -> "error.forbidden.title";
+      case ApplicationError.UnauthorizedError ignored -> "error.unauthorized.title";
       case ApplicationError.NotImplementedError ignored -> "error.not_implemented.title";
       case ApplicationError.ServiceUnavailableError ignored -> "error.service_unavailable.title";
     };
@@ -72,6 +74,7 @@ public class ProblemDetailFromApplicationErrorAssembler {
       case ApplicationError.ConflictError ignored -> "conflict";
       case ApplicationError.BusinessRuleError ignored -> "business-rule";
       case ApplicationError.ForbiddenError ignored -> "forbidden";
+      case ApplicationError.UnauthorizedError ignored -> "unauthorized";
       case ApplicationError.NotImplementedError ignored -> "not-implemented";
       case ApplicationError.ServiceUnavailableError ignored -> "service-unavailable";
     };

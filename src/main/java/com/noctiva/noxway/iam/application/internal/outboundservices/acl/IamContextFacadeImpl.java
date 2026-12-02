@@ -23,7 +23,7 @@ public class IamContextFacadeImpl implements IamContextFacade {
   private final ProfileDirectoryFacade profileDirectory;
 
   public IamContextFacadeImpl(
-      @Value("${app.security.enabled:false}") boolean securityEnabled,
+      @Value("${app.security.enabled:true}") boolean securityEnabled,
       @Value("${noxway.default-worker-id:00000000-0000-0000-0000-000000000101}")
           UUID defaultWorkerId,
       ProfileDirectoryFacade profileDirectory) {

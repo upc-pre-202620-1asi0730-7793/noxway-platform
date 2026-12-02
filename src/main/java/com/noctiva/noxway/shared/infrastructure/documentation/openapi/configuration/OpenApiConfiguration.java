@@ -27,7 +27,7 @@ public class OpenApiConfiguration {
                         .scheme("bearer")
                         .bearerFormat("JWT")
                         .description(
-                            "Structured IAM security scheme (currently deferred while app.security.enabled=false)"))
+                            "JWT Bearer authentication for Noxway IAM"))
                 .addSecuritySchemes(
                     "actorContextHeader",
                     new SecurityScheme()
@@ -41,7 +41,7 @@ public class OpenApiConfiguration {
                 .title("Noxway Platform API")
                 .version("v1")
                 .description(
-                    "REST API for night/day shift worker safe commuting, community intelligence, wellness logging, subscriptions, moderation, and trusted companion monitoring.")
+                    "REST API for night/day shift worker safe commuting, community intelligence, subscriptions, moderation, and trusted companion monitoring.")
                 .contact(new Contact().name("Noctiva / Noxway Engineering"))
                 .license(new License().name("Apache 2.0").url("https://www.apache.org/licenses/LICENSE-2.0")));
   }

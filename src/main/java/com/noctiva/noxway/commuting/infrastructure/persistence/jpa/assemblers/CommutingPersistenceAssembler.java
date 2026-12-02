@@ -72,7 +72,13 @@ public final class CommutingPersistenceAssembler {
         e.getCommuteId(),
         e.getWorkerId(),
         e.getType(),
+        e.getSeverity(),
         e.getDescription(),
+        e.getLatitude(),
+        e.getLongitude(),
+        e.isPoliceDispatched(),
+        e.getNotifiedPoliceStation(),
+        e.getPoliceDistanceKm(),
         e.getStatus(),
         e.getReportedAt(),
         e.getCreatedAt(),
@@ -85,7 +91,13 @@ public final class CommutingPersistenceAssembler {
     e.setCommuteId(i.getCommuteId());
     e.setWorkerId(i.getWorkerId());
     e.setType(i.getType());
+    e.setSeverity(i.getSeverity());
     e.setDescription(i.getDescription());
+    e.setLatitude(i.getLatitude());
+    e.setLongitude(i.getLongitude());
+    e.setPoliceDispatched(i.isPoliceDispatched());
+    e.setNotifiedPoliceStation(i.getNotifiedPoliceStation());
+    e.setPoliceDistanceKm(i.getPoliceDistanceKm());
     e.setStatus(i.getStatus());
     e.setReportedAt(i.getReportedAt());
     e.setCreatedAt(i.getCreatedAt());

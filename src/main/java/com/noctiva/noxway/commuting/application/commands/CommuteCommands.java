@@ -28,7 +28,13 @@ public final class CommuteCommands {
   public record ArriveCommuteCommand(UUID commuteId, UUID actorId) {}
 
   public record ReportSafetyIncidentCommand(
-      UUID commuteId, UUID actorId, String type, String description) {}
+      UUID commuteId,
+      UUID actorId,
+      String type,
+      String severity,
+      String description,
+      Double latitude,
+      Double longitude) {}
 
   public record ResolveSafetyIncidentCommand(
       UUID incidentId, UUID actorId, boolean privileged) {}

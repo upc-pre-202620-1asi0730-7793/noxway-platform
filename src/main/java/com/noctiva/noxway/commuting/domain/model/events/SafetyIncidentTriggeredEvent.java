@@ -8,5 +8,12 @@ public record SafetyIncidentTriggeredEvent(
     UUID commuteId,
     UUID workerId,
     String type,
+    String severity,
     String description,
+    Double latitude,
+    Double longitude,
+    boolean policeDispatched,
+    String notifiedPoliceStation,
+    Double policeDistanceKm,
+    UUID policeServicePointId,
     Instant occurredAt) {}

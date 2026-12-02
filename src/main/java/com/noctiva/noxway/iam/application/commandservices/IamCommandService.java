@@ -6,7 +6,7 @@ import com.noctiva.noxway.shared.application.result.Result;
 import java.util.UUID;
 
 /**
- * Command contract for IAM operations (structured for future authentication implementation).
+ * Command contract for IAM authentication, registration, session revocation, and password recovery.
  */
 public interface IamCommandService {
 
@@ -16,11 +16,15 @@ public interface IamCommandService {
 
   Result<Void, ApplicationError> handle(SignOutCommand command);
 
-  Result<Void, ApplicationError> handle(RequestPasswordResetCommand command);
+  Result<PasswordResetIssuedView, ApplicationError> handle(RequestPasswordResetCommand command);
 
   Result<Void, ApplicationError> handle(ConfirmPasswordResetCommand command);
 
-  record AuthenticatedSessionView(UUID accountId, String role, String accessToken) {}
+  record AuthenticatedSessionView(
+      UUID accountId, String email, String fullName, String role, String accessToken) {}
 
-  record RegisteredIdentityView(UUID accountId, String email, String role) {}
+  record RegisteredIdentityView(
+      UUID accountId, String email, String fullName, String role, String accessToken) {}
+
+  record PasswordResetIssuedView(String message, String resetToken) {}
 }
