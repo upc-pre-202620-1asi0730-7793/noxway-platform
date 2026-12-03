@@ -6,6 +6,8 @@ spring:
     password:
 
 app:
+  payments:
+    simulation-enabled: true
   security:
     enabled: true
 
