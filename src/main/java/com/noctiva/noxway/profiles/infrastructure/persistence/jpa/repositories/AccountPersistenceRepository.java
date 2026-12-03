@@ -8,6 +8,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AccountPersistenceRepository
     extends JpaRepository<AccountPersistenceEntity, UUID> {
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @org.springframework.data.jpa.repository.Query("select a from AccountPersistenceEntity a where a.id = :id")
+  Optional<AccountPersistenceEntity> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id);
+
   Optional<AccountPersistenceEntity> findByEmail(String email);
 
   boolean existsByEmail(String email);

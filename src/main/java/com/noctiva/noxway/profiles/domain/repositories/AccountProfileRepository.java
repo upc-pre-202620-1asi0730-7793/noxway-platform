@@ -7,6 +7,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AccountProfileRepository extends DomainRepository<AccountProfile> {
+  Optional<AccountProfile> findByIdForUpdate(UUID id);
+
   Optional<AccountProfile> findByEmail(String email);
 
   boolean existsByEmail(String email);

@@ -128,6 +128,13 @@ class NoxwayPlatformIntegrationTest {
   }
 
   @Test
+  void simulatedCheckoutIsDisabledByDefault() throws Exception {
+    assertFalse(call("GET", "/api/v1/subscriptions/simulated-checkout", WORKER_PRIMARY, null, 200).get("enabled").asBoolean());
+    call("POST", "/api/v1/subscriptions/simulated-checkout", WORKER_PRIMARY,
+        Map.of("planId", UUID.randomUUID().toString(), "method", "YAPE", "requestId", UUID.randomUUID().toString()), 403);
+  }
+
+  @Test
   void iamSignUpSignInBearerEnforcementAndSignOutLifecycle() throws Exception {
     JsonNode status = callWithToken("GET", "/api/v1/auth/status", null, null, null, 200);
     assertTrue(status.get("securityEnabled").asBoolean());
